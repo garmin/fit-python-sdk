@@ -95,6 +95,56 @@ class TestOutputStreamWriteArrayValues:
         assert stream.length == expected_length
 
 
+# MARK: Write Bytes
+
+class TestOutputStreamWriteBytes:
+    '''Tests for writing multiple bytes to an OutputStream with write_bytes.'''
+
+    def test_write_bytes_list(self):
+        stream = _OutputStream()
+        stream.write_bytes([0x01, 0x02, 0x03])
+        assert stream.data == bytes([0x01, 0x02, 0x03])
+
+    def test_write_bytes_from_bytes_object(self):
+        stream = _OutputStream()
+        stream.write_bytes(b'\xAA\xBB\xCC')
+        assert stream.data == bytes([0xAA, 0xBB, 0xCC])
+
+    def test_write_bytes_from_bytearray(self):
+        stream = _OutputStream()
+        stream.write_bytes(bytearray([0x10, 0x20]))
+        assert stream.data == bytes([0x10, 0x20])
+
+    def test_write_bytes_empty_writes_nothing(self):
+        stream = _OutputStream()
+        stream.write_bytes([])
+        assert stream.length == 0
+
+    def test_write_bytes_appends_to_existing_data(self):
+        stream = _OutputStream()
+        stream.write_uint8(0xFF)
+        stream.write_bytes([0x01, 0x02])
+        assert stream.data == bytes([0xFF, 0x01, 0x02])
+
+    def test_write_bytes_none_uses_invalid_marker(self):
+        stream = _OutputStream()
+        stream.write_bytes([0x01, None])
+        assert stream.data == bytes([0x01, 0xFF])
+
+    def test_write_bytes_overflow_truncates(self):
+        stream = _OutputStream()
+        stream.write_bytes([0x1FF])
+        assert stream.data == bytes([0xFF])
+
+    def test_write_bytes_matches_write_values(self):
+        values = [0, 1, 127, 128, 255]
+        expected = _OutputStream()
+        expected.write_values(values, FIT.BASE_TYPE['BYTE'])
+        stream = _OutputStream()
+        stream.write_bytes(values)
+        assert stream.data == expected.data
+
+
 # MARK: Write Value by Base Type
 
 class TestOutputStreamWriteValueByBaseType:
