@@ -1,11 +1,13 @@
 # Garmin - FIT Python SDK
 
-## FIT SDK Documentation
+
+## Documentation
 The FIT SDK documentation is available at [https://developer.garmin.com/fit](https://developer.garmin.com/fit).
-## FIT SDK Developer Forum
+
+## Developer Forum
 Share your knowledge, ask questions, and get the latest FIT SDK news in the [FIT SDK Developer Forum](https://forums.garmin.com/developer/).
 
-## FIT Python SDK Requirements
+## Requirements
 * [Python](https:##www.python.org/downloads/) Version 3.6 or greater is required to run the FIT Python SDK
 
 ## Install
