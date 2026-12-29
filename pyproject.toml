@@ -3,11 +3,11 @@ requires = ["setuptools >= 64"]
 build-backend = "setuptools.build_meta"
 
 [project]
-version = "21.223.0"
+version = "21.225.0"
 name = "garmin-fit-sdk"
 description = "Garmin FIT Python SDK"
 authors = [{ name = "Garmin International, Inc." }]
-readme = { file = "README.md", content-type = "text/markdown" }
+readme = "README.md"
 license = "LicenseRef-FIT-Protocol-License-Agreement"
 license-files = ["LICENSE.txt"]
 keywords = ["garmin", "fit sdk", "fit"]

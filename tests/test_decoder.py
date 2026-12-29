@@ -411,6 +411,61 @@ class TestDecoderRead():
         assert len(errors) == 0 and len(messages['session_mesgs']) == 1
         assert messages['session_mesgs'][0]['developer_fields'][0] == 1234
 
+    @staticmethod
+    def _build_dev_data_fit_file(fit_base_type_id, dev_field_size, dev_field_bytes):
+        '''Builds a fit file with a developer field description followed by two session messages that use it.'''
+        def mesg_definition(local_num, global_mesg_num, fields, dev_fields=()):
+            data = bytearray([0x40 | local_num | (0x20 if dev_fields else 0), 0x00, 0x00])
+            data += struct.pack('<HB', global_mesg_num, len(fields))
+            for field in fields:
+                data += bytearray(field)
+            if dev_fields:
+                data.append(len(dev_fields))
+                for dev_field in dev_fields:
+                    data += bytearray(dev_field)
+            return data
+
+        mesg_nums = Profile['mesg_num']
+        data = bytearray()
+        data += mesg_definition(0, mesg_nums['DEVELOPER_DATA_ID'], [(3, 1, FIT.BASE_TYPE['UINT8'])])
+        data += bytearray([0x00, 0x00])
+        data += mesg_definition(1, mesg_nums['FIELD_DESCRIPTION'], [
+            (0, 1, FIT.BASE_TYPE['UINT8']), (1, 1, FIT.BASE_TYPE['UINT8']), (2, 1, FIT.BASE_TYPE['UINT8'])])
+        data += bytearray([0x01, 0x00, 0x01, fit_base_type_id])
+        data += mesg_definition(2, mesg_nums['SESSION'], [(253, 4, FIT.BASE_TYPE['UINT32Z'])], [(1, dev_field_size, 0)])
+        for timestamp in (1000, 2000):
+            data += bytearray([0x02]) + struct.pack('<I', timestamp) + bytearray(dev_field_bytes)
+
+        header = bytearray(struct.pack('<BBHI4s', 14, 0x20, 2132, len(data), b'.FIT'))
+        header += struct.pack('<H', CrcCalculator.calculate_crc(header, 0, 12))
+        file_data = header + data
+        return bytearray(file_data + struct.pack('<H', CrcCalculator.calculate_crc(file_data, 0, len(file_data))))
+
+    @pytest.mark.parametrize(
+        "fit_base_type_id,dev_field_size,dev_field_bytes",
+        [
+            pytest.param(FIT.BASE_TYPE['UINT16'], 3, [0x01, 0x02, 0x03], id="size not multiple of base type"),
+            pytest.param(FIT.BASE_TYPE['UINT32'], 6, [0x01, 0x02, 0x03, 0x04, 0x05, 0x06], id="size not multiple of 4 byte base type"),
+            pytest.param(FIT.BASE_TYPE['UINT16'], 0, [], id="zero size"),
+        ])
+    def test_read_dev_data_size_not_multiple_of_base_type(self, fit_base_type_id, dev_field_size, dev_field_bytes):
+        '''Tests that a developer field that cannot hold a whole number of elements is skipped without an error.'''
+        stream = Stream.from_byte_array(self._build_dev_data_fit_file(fit_base_type_id, dev_field_size, dev_field_bytes))
+        messages, errors = Decoder(stream).read()
+
+        assert len(errors) == 0
+        assert len(messages['session_mesgs']) == 2
+        assert all('developer_fields' not in mesg for mesg in messages['session_mesgs'])
+
+    def test_read_dev_data_unsupported_base_type(self):
+        '''Tests that a developer field whose field description has an unsupported base type is skipped without an error.'''
+        stream = Stream.from_byte_array(self._build_dev_data_fit_file(0x1F, 2, [0x01, 0x02]))
+        messages, errors = Decoder(stream).read()
+
+        assert len(errors) == 0
+        assert len(messages['session_mesgs']) == 2
+        assert all('developer_fields' not in mesg for mesg in messages['session_mesgs'])
+
     @pytest.mark.parametrize(
         "option_status",
         [
@@ -695,6 +750,25 @@ class TestAccumulatedFields:
         assert messages['record_mesgs'][0]['distance'] == 2
         assert messages['record_mesgs'][1]['distance'] == 264
         assert messages['record_mesgs'][2]['distance'] == 276
+
+    @pytest.mark.parametrize(
+        "mesg",
+        [
+            pytest.param({'cycles': 9, 'total_cycles': 19}, id="component field decoded before accumulated field"),
+            pytest.param({'total_cycles': 19, 'cycles': 9}, id="accumulated field decoded before component field"),
+        ],
+    )
+    def test_decoding_accumulated_field_alongside_its_component_field_does_not_throw(self, mesg):
+        '''Tests that decoding an accumulated field alongside its component field keeps the explicit value.'''
+        messages, errors = _encode_then_decode([{
+            'mesg_num': Profile['mesg_num']['RECORD'],
+            'mesg': mesg,
+        }])
+
+        assert len(errors) == 0
+        assert len(messages['record_mesgs']) == 1
+        assert messages['record_mesgs'][0]['cycles'] == 9
+        assert messages['record_mesgs'][0]['total_cycles'] == 19
 
 class TestDecoderExceptions:
     '''Set of tests which verifies behavior of the decoder when various exceptions are raised'''
